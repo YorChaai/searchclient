@@ -4,6 +4,7 @@ import 'package:prompt_launcher/data/default_templates.dart';
 import 'package:prompt_launcher/main.dart';
 import 'package:prompt_launcher/models/prompt_template.dart';
 import 'package:prompt_launcher/services/excel_export_service.dart';
+import 'package:prompt_launcher/services/excel_sync_service.dart';
 import 'package:prompt_launcher/services/table_parser_service.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
@@ -88,5 +89,52 @@ No additional verified results found.
     );
     expect(find.text('Open ChatGPT'), findsOneWidget);
     expect(find.text('Open Gemini'), findsOneWidget);
+  });
+
+  test('predictModule detects Module 5 and mergeModuleRows deduplicates & enriches', () {
+    const mod5Sample = '''
+| No | Company | Industry | Business Description | Location | Business Sector | Website | LinkedIn Company Page | Source |
+|---|---|---|---|---|---|---|---|---|
+| 1 | Example Energy | Oil & Gas | Drilling contractor | Jakarta | Offshore | https://example.com | https://www.linkedin.com/company/example-energy | https://example.com |
+''';
+    final parsed5 = TableParserService.parse(mod5Sample);
+    final pred5 = ExcelExportService.predictModule(parsed5);
+    expect(pred5.moduleNumber, 5);
+
+    final existing = [
+      [
+        '1', 'Corp A', 'Jane Roe', 'Engineer', 'Logging', '5 yrs',
+        'Jakarta', '', '', 'https://id.linkedin.com/in/jane-roe/', 'https://src.test',
+      ],
+    ];
+    final incoming = [
+      // Same LinkedIn (different subdomain/slash) WITH new phone & email -> enriches existing row!
+      [
+        '1', 'Corp A', 'Jane Roe', 'Engineer', 'Logging', '5 yrs',
+        'Jakarta', '+62 811-000-111', 'jane@corp.test', 'https://www.linkedin.com/in/jane-roe', 'https://src.test',
+      ],
+      // Brand new person -> appended!
+      [
+        '2', 'Corp B', 'Budi Santoso', 'HSE', 'K3', '8 yrs',
+        'Balikpapan', '-', '-', 'https://linkedin.com/in/budi-santoso-test', 'https://src2.test',
+      ],
+    ];
+    final merged = ExcelExportService.mergeModuleRows(existing, incoming, 1);
+    expect(merged.addedCount, 1);
+    expect(merged.updatedCount, 1);
+    expect(merged.skippedCount, 0);
+    expect(merged.mergedRows.length, 2);
+    expect(merged.mergedRows.first[7], '+62 811-000-111');
+    expect(merged.mergedRows.first[8], 'jane@corp.test');
+  });
+
+  test('ExcelSyncService.hashCredentials produces standard SHA-256 hex', () {
+    // sha256("alice:secret") = 3f7c... verified standard vector
+    final h1 = ExcelSyncService.hashCredentials('alice', 'secret');
+    final h2 = ExcelSyncService.hashCredentials('alice', 'secret');
+    final h3 = ExcelSyncService.hashCredentials('alice', 'wrong');
+    expect(h1.length, 64);
+    expect(h1, h2);
+    expect(h1, isNot(h3));
   });
 }

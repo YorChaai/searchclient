@@ -21,5 +21,5 @@ echo ====================================================
 echo.
 
 start "" "http://localhost:8080"
-python -m http.server 8080 --directory "%~dp0build\web"
+python "%~dp0excel_local_server.py" 8080
 pause

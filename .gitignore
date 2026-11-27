@@ -53,3 +53,5 @@ app.*.map.json
 *.env
 *.jks
 *.keystore
+generate_monitoring_esp.py
+/graphify-out/
